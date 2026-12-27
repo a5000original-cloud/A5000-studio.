@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>A5000 Studio — Null Null Null Music</title>
+<meta name="description" content="Студийное рабочее пространство A5000: релизы, биты, тексты, суфлёр и демки.">
+<meta name="theme-color" content="#07070A">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="A5000">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i class="smoke s1"></i><i class="smoke s2"></i><i class="smoke s3"></i><i class="grain"></i></div>
+
+<div class="app" id="app">
+  <!-- TOP BAR -->
+  <div class="hdr" id="hdr">
+  <header class="topbar">
+    <button class="brand" id="brandBtn" aria-label="К релизам">
+      <span class="brand-mark">A5000</span>
+      <span class="brand-sub">NULL NULL NULL MUSIC</span>
+    </button>
+    <button class="search-trigger glass" id="searchBtn" aria-label="Поиск треков">
+      <svg viewBox="0 0 24 24" class="ic"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span class="search-ph">Найти трек…</span>
+      <kbd class="mono">⌘K</kbd>
+    </button>
+    <button class="icon-btn glass cloud-btn" id="cloudBtn" data-state="off" aria-label="Облако не подключено" title="Облако Supabase">
+      <svg viewBox="0 0 24 24" class="ic"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/></svg><i class="cloud-dot"></i>
+    </button>
+    <button class="icon-btn glass" id="backupBtn" aria-label="Резервная копия и синхронизация" title="Бэкап / Supabase">
+      <svg viewBox="0 0 24 24" class="ic"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>
+    </button>
+  </header>
+
+  <!-- PLAYER (sticky top) -->
+  <section class="player glass rim" id="player" aria-label="Плеер битов">
+    <div class="pl-row pl-head">
+      <button class="pl-nav" id="prevTrack" aria-label="Предыдущий трек"><svg viewBox="0 0 24 24" class="ic"><path d="m15 6-6 6 6 6"/></svg></button>
+      <div class="pl-title">
+        <div class="pl-name" id="plName">Выбери трек</div>
+        <div class="pl-meta mono" id="plMeta">—</div>
+      </div>
+      <button class="pl-nav" id="nextTrack" aria-label="Следующий трек"><svg viewBox="0 0 24 24" class="ic"><path d="m9 6 6 6-6 6"/></svg></button>
+      <button class="pl-nav pl-mode" id="plMode" aria-label="Режим плеера" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" class="ic" id="plModeIc"></svg></button>
+      <label class="pill-btn upload" title="Загрузить бит MP3/WAV">
+        <input type="file" id="beatInput" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" hidden>
+        <svg viewBox="0 0 24 24" class="ic"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
+        <span>Бит</span>
+      </label>
+    </div>
+
+    <div class="pl-modes glass" id="plModes" role="menu" hidden>
+      <div class="pl-modes-h">Плеер при прокрутке</div>
+      <button role="menuitemradio" data-pmode="auto"><b>Сворачивается</b><span>Прячется, когда листаешь вниз или печатаешь. Листни вверх, и он вернётся</span></button>
+      <button role="menuitemradio" data-pmode="pin"><b>Закреплён</b><span>Всегда открыт целиком</span></button>
+      <button role="menuitemradio" data-pmode="mini"><b>Мини</b><span>Сжимается в полоску сразу, как начинаешь листать. Нажми на неё, чтобы развернуть</span></button>
+    </div>
+
+    <div class="pl-body" id="plBody"><div class="pl-inner">
+    <div class="wave-wrap" id="waveWrap">
+      <canvas id="wave" aria-label="Волна трека. Нажми для перемотки, тяни маркеры A и B"></canvas>
+      <div class="wave-empty" id="waveEmpty">
+        <span>Загрузи MP3 / WAV для этого трека</span>
+        <button class="link-btn" id="demoBeatBtn">или сгенерируй тестовый бит</button>
+      </div>
+      <div class="wave-time mono"><span id="tCur">0:00.0</span><span id="tDur">0:00.0</span></div>
+    </div>
+
+    <div class="pl-row pl-controls">
+      <button class="ctl" id="back5" aria-label="Назад 5 секунд"><span class="mono">−5</span></button>
+      <button class="ctl play" id="playBtn" aria-label="Играть">
+        <svg viewBox="0 0 24 24" class="ic fill" id="playIc"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="ctl" id="fwd5" aria-label="Вперёд 5 секунд"><span class="mono">+5</span></button>
+      <div class="seg speed" role="group" aria-label="Скорость">
+        <button data-rate="0.85" class="mono">0.85×</button>
+        <button data-rate="1" class="mono on">1.0×</button>
+        <button data-rate="1.15" class="mono">1.15×</button>
+      </div>
+      <div class="ab" role="group" aria-label="Луп A-B">
+        <button class="ab-btn mono" id="setA" title="Поставить точку A">A</button>
+        <button class="ab-btn mono" id="setB" title="Поставить точку B">B</button>
+        <button class="ab-btn loop" id="loopBtn" title="Луп A–B" aria-pressed="false">
+          <svg viewBox="0 0 24 24" class="ic"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+        </button>
+        <button class="ab-btn mono" id="barLoop" title="Луп: 4 такта от текущей позиции (по BPM)">4×</button>
+      </div>
+    </div>
+    </div></div>
+  </section>
+  </div>
+  <div class="hdr-spacer" aria-hidden="true"></div>
+  <div class="pl-mini" id="plMini" aria-label="Мини-плеер">
+    <button class="pm-title" id="pmTitle" aria-label="Развернуть плеер"><span class="pl-name" id="pmName">Выбери трек</span><span class="pl-meta mono" id="pmMeta">—</span></button>
+    <button class="pl-nav pl-miniplay" id="miniPlay" aria-label="Играть"><svg viewBox="0 0 24 24" class="ic fill" id="miniPlayIc"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="pl-nav" id="pmOpen" aria-label="Развернуть плеер"><svg viewBox="0 0 24 24" class="ic"><path d="m6 9 6 6 6-6"/></svg></button>
+  </div>
+
+  <!-- MAIN PANELS -->
+  <main class="panels" id="panels">
+    <section class="panel p-releases" data-panel="releases" aria-label="Релизы"></section>
+    <section class="panel p-editor" data-panel="editor" aria-label="Текст"></section>
+    <aside class="panel p-side" data-panel="side" aria-label="Банк и демки">
+      <div class="side-tabs seg">
+        <button data-side="bank" class="on">Банк панчей</button>
+        <button data-side="memos">Демки</button>
+      </div>
+      <div class="side-body" id="sideBank"></div>
+      <div class="side-body" id="sideMemos" hidden></div>
+    </aside>
+  </main>
+
+  <!-- MOBILE TAB BAR -->
+  <nav class="tabbar glass rim" aria-label="Навигация">
+    <button data-tab="releases"><svg viewBox="0 0 24 24" class="ic"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Релизы</span></button>
+    <button data-tab="editor"><svg viewBox="0 0 24 24" class="ic"><path d="M4 6h16M4 12h10M4 18h13"/></svg><span>Текст</span></button>
+    <button data-tab="bank" class="tab-fab"><svg viewBox="0 0 24 24" class="ic"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg><span>Банк</span></button>
+    <button data-tab="memos"><svg viewBox="0 0 24 24" class="ic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Демки</span></button>
+    <button data-tab="booth"><svg viewBox="0 0 24 24" class="ic"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M7 9h10M7 13h6"/></svg><span>Будка</span></button>
+  </nav>
+</div>
+
+<!-- BOTTOM SHEET (mobile bank / memos) -->
+<div class="sheet-scrim" id="sheetScrim" hidden></div>
+<div class="sheet glass rim" id="sheet" hidden role="dialog" aria-modal="true" aria-label="Банк панчей и эдлибов">
+  <div class="sheet-grip"></div>
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+
+<!-- BOOTH MODE -->
+<div class="booth" id="booth" hidden role="dialog" aria-label="Режим суфлёра">
+  <div class="booth-top">
+    <div class="booth-title" id="boothTitle"></div>
+    <div class="booth-time mono" id="boothTime">0:00</div>
+    <button class="booth-x" id="boothExit" aria-label="Выйти из режима суфлёра">✕</button>
+  </div>
+  <div class="booth-scroll" id="boothScroll"><div class="booth-text" id="boothText"></div></div>
+  <div class="booth-guide" aria-hidden="true"></div>
+  <div class="booth-bar" id="boothBar">
+    <button class="b-ctl mono" id="bBack">−5</button>
+    <button class="b-ctl b-play" id="bPlay" aria-label="Старт бита и скролла">▶</button>
+    <button class="b-ctl mono" id="bFwd">+5</button>
+    <div class="b-group">
+      <label class="mono">СКРОЛЛ <output id="bSpeedOut">30</output></label>
+      <input type="range" id="bSpeed" min="0" max="160" step="1" value="30" aria-label="Скорость автоскролла">
+    </div>
+    <button class="b-ctl b-small mono" id="bBpm" title="Скорость по BPM: одна строка на такт">BPM</button>
+    <div class="b-group b-delay">
+      <label class="mono">СТАРТ ЧЕРЕЗ <output id="bDelayOut">0</output>с</label>
+      <input type="range" id="bDelay" min="0" max="30" step="1" value="0" aria-label="Задержка старта скролла">
+    </div>
+    <button class="b-ctl b-small mono" id="bFontDown" aria-label="Мельче">A−</button>
+    <button class="b-ctl b-small mono" id="bFontUp" aria-label="Крупнее">A+</button>
+    <button class="b-ctl b-small mono" id="bTop" aria-label="В начало">⤒</button>
+  </div>
+</div>
+
+<!-- COMMAND / SEARCH PALETTE -->
+<div class="modal-scrim" id="paletteScrim" hidden>
+  <div class="palette glass rim" role="dialog" aria-modal="true" aria-label="Поиск треков">
+    <div class="pal-input">
+      <svg viewBox="0 0 24 24" class="ic"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="palInput" placeholder="Трек, альбом, строчка из текста…" autocomplete="off">
+      <kbd class="mono">ESC</kbd>
+    </div>
+    <div class="pal-list" id="palList"></div>
+  </div>
+</div>
+
+<!-- GENERIC MODAL -->
+<div class="modal-scrim" id="modalScrim" hidden>
+  <div class="modal glass rim" role="dialog" aria-modal="true" id="modal"></div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<audio id="audio" preload="auto" playsinline></audio>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>

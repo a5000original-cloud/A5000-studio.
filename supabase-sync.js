@@ -39,7 +39,11 @@ function c() {
 }
 
 function humanize(error) {
-  const msg = (error && (error.message || error.error_description)) || String(error);
+  let msg = (error && (error.message || error.error_description || error.msg)) || '';
+  if (typeof msg !== 'string' || !msg || msg === '{}' || msg === '[object Object]') {
+    const d = { name: error && error.name, status: error && error.status, code: error && error.code, message: error && error.message };
+    msg = 'Ошибка Supabase: ' + JSON.stringify(d);
+  }
   if (/Invalid login credentials/i.test(msg)) return 'Неверный e-mail или пароль';
   if (/Email not confirmed/i.test(msg)) return 'E-mail не подтверждён — открой письмо от Supabase и нажми ссылку, затем войди снова';
   if (/User already registered/i.test(msg)) return 'Такой аккаунт уже есть — нажми «Войти»';

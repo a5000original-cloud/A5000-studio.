@@ -1,5 +1,5 @@
 import * as S from './storage.js';
-import { countSyllables, BLOCKS, parseTag, escapeHTML as esc, markAdlibs, lyricStats, rhymeScheme, lastWordRange } from './lyrics.js';
+import { countSyllables, BLOCKS, parseTag, escapeHTML as esc, markAdlibs, lyricStats, rhymeScheme, lastWordRange, rhymeKeys } from './lyrics.js';
 import * as SBX from './supabase-sync.js';
 import * as SRV from './cloud-server.js';
 // Own cloud (published build, no registration) when window.__API_BASE__ is set; otherwise Supabase.
@@ -748,6 +748,7 @@ function insertText(text, mode = 'inline') {
    ========================================================= */
 const KIND = { punch: 'Панч', adlib: 'Эдлиб', tag: 'Тег' };
 function renderBankInto(el) {
+  harvestBank();
   const items = ui.bankFilter === 'all' ? state.bank : state.bank.filter((b) => b.kind === ui.bankFilter);
   el.innerHTML = `
     <div class="sec-head" style="margin-top:0"><h2 class="h-display" style="font-size:20px">Банк панчей</h2><span class="h-sec">${state.bank.length}</span></div>
@@ -783,7 +784,7 @@ function renderBankInto(el) {
     const item = state.bank.find((x) => x.id === b.dataset.ins);
     if (item) insertText(item.text, item.kind === 'punch' ? 'line' : 'inline');
   });
-  $$('[data-del]', el).forEach((b) => b.onclick = () => { state.bank = state.bank.filter((x) => x.id !== b.dataset.del); save(); renderBanks(); });
+  $$('[data-del]', el).forEach((b) => b.onclick = () => { const gone = state.bank.find((x) => x.id === b.dataset.del); if (gone) (state.settings.dismissed ||= []).push(gone.text.toLowerCase()); state.bank = state.bank.filter((x) => x.id !== b.dataset.del); save(); renderBanks(); });
 }
 function renderBanks() {
   renderBankInto($('#sideBank'));
@@ -1977,3 +1978,61 @@ window.matchMedia('(min-width:1024px)').addEventListener('change', (e) => {
   }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { autosize(); drawWave(); });
 })();
+
+/* ===== Автобанк из своих текстов ===== */
+function lastWord(line) { const r = lastWordRange(line); return r ? line.slice(r[0], r[1]) : ''; }
+function harvestBank() {
+  const have = new Set([...state.bank.map((b) => b.text.toLowerCase()), ...(state.settings.dismissed || [])]);
+  let room = 30 - state.bank.filter((b) => b.auto).length;
+  const found = new Map();
+  for (const t of state.tracks) {
+    for (const raw of (t.lyrics || '').split('\n')) {
+      const line = raw.trim(), words = line.match(/[\p{L}\p{N}']+/gu) || [];
+      if (line.startsWith('[') || words.length < 4) continue;
+      const k = line.toLowerCase(), item = found.get(k) || { text: line, n: 0, inner: 0 };
+      const keys = words.filter((w) => w.length > 2).map((w) => [w.toLowerCase(), rhymeKeys(w)]).filter((x) => x[1]);
+      item.inner = new Set(keys.filter(([w, a]) => keys.some(([v, b]) => v !== w && a.strict === b.strict)).map((x) => x[0])).size;
+      item.n++; found.set(k, item);
+    }
+  }
+  let added = 0;
+  [...found].map(([k, i]) => [k, i, (i.n - 1) * 3 + i.inner]).filter((x) => x[2] >= 2 && !have.has(x[0]))
+    .sort((a, b) => b[2] - a[2]).forEach(([, i]) => {
+      if (room-- > 0) { state.bank.push({ id: uid('bk'), kind: 'punch', text: i.text, auto: true }); added++; }
+    });
+  if (added) save();
+}
+
+/* ===== Мини-помощник по рифмам ===== */
+const rhymeBar = document.createElement('div');
+rhymeBar.style.cssText = 'position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));display:flex;gap:6px;overflow-x:auto;padding:6px 0;z-index:5';
+let rhymeTimer;
+function updateRhymes() {
+  if (!ta || !ta.isConnected) return;
+  if (rhymeBar.previousElementSibling !== ta.parentElement) ta.parentElement.after(rhymeBar);
+  const off = localStorage.getItem('a5-rhymes-off') === '1';
+  const above = ta.value.slice(0, ta.selectionStart).split('\n').slice(0, -1).reverse().find((l) => l.trim() && !l.trim().startsWith('['));
+  const target = above ? lastWord(above).toLowerCase() : '';
+  const key = target && rhymeKeys(target);
+  const strict = [], loose = [];
+  if (key && !off) {
+    const all = [...state.tracks.map((t) => t.lyrics || ''), ...state.bank.map((b) => b.text)].join(' ').toLowerCase().match(/\p{L}{3,}/gu) || [];
+    for (const w of new Set(all)) {
+      const k = w !== target && rhymeKeys(w);
+      if (k && k.strict === key.strict) strict.push(w); else if (k && k.loose === key.loose) loose.push(w);
+    }
+  }
+  const words = [...strict, ...loose].slice(0, 8);
+  const chip = (label, attr) => `<button type="button" class="chip" ${attr} style="flex:none">${esc(label)}</button>`;
+  rhymeBar.innerHTML = off ? chip('Рифмы', 'data-t') : words.length ? words.map((w) => chip(w, `data-w="${esc(w)}"`)).join('') + chip('✕', 'data-t') : '';
+}
+rhymeBar.addEventListener('pointerdown', (e) => e.preventDefault());
+rhymeBar.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.w) insertText(b.dataset.w, 'inline');
+  else localStorage.setItem('a5-rhymes-off', localStorage.getItem('a5-rhymes-off') === '1' ? '0' : '1');
+  updateRhymes();
+});
+['input', 'keyup', 'click', 'focusin'].forEach((ev) => document.addEventListener(ev, (e) => {
+  if (e.target === ta) { clearTimeout(rhymeTimer); rhymeTimer = setTimeout(updateRhymes, 250); }
+}));

@@ -1692,6 +1692,7 @@ async function applyRemote() {
   const beatBefore = before ? before.beatId : null;
   const focusedEditor = document.activeElement === ta;
   const selBefore = focusedEditor ? { s: ta.selectionStart, e: ta.selectionEnd } : null;
+  state.tracks.forEach((t) => keepVersion(t)); // перед заменой из облака
   state = st;
   if (!state.albums.some((a) => a.id === ui.openAlbumId)) ui.openAlbumId = state.settings.currentAlbumId;
   S.saveState(state);
@@ -2433,3 +2434,70 @@ document.addEventListener('touchmove', (e) => { if (hold?.on) e.preventDefault()
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('.track-row')) e.preventDefault(); });
 document.addEventListener('click', (e) => { if (Date.now() < blockClick && e.target.closest('.track-row')) { e.stopPropagation(); e.preventDefault(); } }, true);
 document.head.insertAdjacentHTML('beforeend', '<style>.track-row{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}</style>');
+
+/* ===== Режим чтения, карандаш и история версий ===== */
+let editingId = null;
+const readHist = () => { try { return JSON.parse(localStorage.getItem('a5-hist')) || {}; } catch { return {}; } };
+function keepVersion(t, text = t?.lyrics) {
+  if (!t || !text || !text.trim()) return;
+  const all = readHist(), list = (all[t.id] ||= []);
+  if (list[0]?.text === text) return;
+  list.unshift({ at: Date.now(), text }); list.length = Math.min(list.length, 30);
+  try { localStorage.setItem('a5-hist', JSON.stringify(all)); } catch { /* место кончилось */ }
+}
+const editBar = document.createElement('div');
+editBar.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;padding:4px 0 8px';
+function paintMode() {
+  const t = curTrack();
+  if (!ta || !ta.isConnected || !t) return;
+  if (editingId && editingId !== t.id) editingId = null;
+  const on = editingId === t.id;
+  if (ta.readOnly === on) ta.readOnly = !on;
+  ta.style.caretColor = on ? '' : 'transparent';
+  if (editBar.nextElementSibling !== ta.parentElement) { ta.parentElement.before(editBar); editBar.dataset.on = ''; }
+  if (editBar.dataset.on !== String(on)) {
+    editBar.dataset.on = String(on);
+    editBar.innerHTML = `<button type="button" class="chip" data-m="hist">↶ История</button><button type="button" class="chip" data-m="edit" style="${on ? 'background:var(--acid);color:#000' : ''}">${on ? '✓ Готово' : '✏️ Редактировать'}</button>`;
+  }
+}
+function histModal(t) {
+  const list = readHist()[t.id] || [];
+  openModal(`<h3>История текста</h3><div style="max-height:55vh;overflow:auto">${list.length ? list.map((v, i) => `<button type="button" class="btn" data-v="${i}" style="display:block;width:100%;height:auto;text-align:left;white-space:pre-wrap;margin-bottom:8px;padding:10px"><b>${new Date(v.at).toLocaleString('ru-RU')}</b> · строк: ${v.text.split('\n').filter((l) => l.trim()).length}<br><small style="opacity:.7">${esc(v.text.slice(0, 160))}…</small></button>`).join('') : 'Пока пусто: версии сохраняются, когда редактируешь.'}</div><div class="modal-acts"><button class="btn" data-x>Закрыть</button></div>`, (m) => {
+    m.querySelector('[data-x]').onclick = closeModal;
+    $$('[data-v]', m).forEach((b) => b.onclick = () => { keepVersion(t); t.lyrics = list[Number(b.dataset.v)].text; touch(t); closeModal(); renderEditor(); toast('Версия возвращена', 'ok'); });
+  });
+}
+editBar.addEventListener('click', (e) => {
+  const m = e.target.closest('[data-m]')?.dataset.m, t = curTrack(); if (!m || !t) return;
+  if (m === 'hist') return histModal(t);
+  keepVersion(t);
+  editingId = editingId === t.id ? null : t.id;
+  paintMode();
+  if (!editingId) ta.blur();
+});
+// снимок до удаления или замены выделенного
+document.addEventListener('beforeinput', (e) => {
+  if (e.target === ta && (e.inputType.startsWith('delete') || ta.selectionStart !== ta.selectionEnd)) {
+    const t = curTrack(), last = readHist()[t?.id]?.[0];
+    if (!last || Date.now() - last.at > 15000 || ta.selectionStart !== ta.selectionEnd) keepVersion(t, ta.value);
+  }
+}, true);
+// вставка из банка и помощника тоже только в режиме правки
+const plainInsert = insertText;
+insertText = function (text, mode) {
+  const t = curTrack();
+  if (t && editingId !== t.id) return toast('Сначала нажми ✏️ Редактировать', 'err');
+  keepVersion(t); plainInsert(text, mode);
+};
+// после перерисовки курсор остаётся там, где был
+const plainEditor = renderEditor;
+renderEditor = function () {
+  const keep = ta && document.activeElement === ta ? { id: editingId, s: ta.selectionStart, e: ta.selectionEnd } : null;
+  const sel = ui.lastSel, before = ta?.value;
+  plainEditor();
+  paintMode();
+  if (ta && ta.value === before) ui.lastSel = sel;
+  if (keep && ta && keep.id === curTrack()?.id) { ta.focus({ preventScroll: true }); ta.setSelectionRange(keep.s, keep.e); }
+};
+setInterval(paintMode, 300);
+paintMode();

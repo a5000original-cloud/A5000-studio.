@@ -2081,7 +2081,6 @@ function skull(k, size) {
 <path fill="#f7ecd8" d="M37 88l3 8 3-6 2 4 3-4 2 4 2-4 3 4 2-4 3 6 3-8-6 2H43zM40 98l3-6 2 6 5-4 5 4 2-6 3 6-10 3z"/>
 <path stroke="#3a1118" stroke-width="1.1" fill="none" d="M57 43l-4 8 6 4-5 8M59 55l6 1M34 48l5 5-2 4"/></svg>`;
 }
-const prefs = { helper: false, side: false, accent: '#b6ff3c', font: 17, left: 320, ...JSON.parse(localStorage.getItem('a5-ui') || '{}') };
 const pal = document.createElement('div');
 pal.style.cssText = 'position:fixed;right:0;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:20;display:none;flex-direction:column;align-items:flex-end;gap:8px';
 pal.innerHTML = `<div data-box hidden style="width:min(270px,78vw);max-height:42vh;overflow:auto;margin-right:8px;padding:10px;border-radius:18px;background:#14141a;border:1px solid #b6ff3c55;color:#fff;font-size:14px"></div>
@@ -2130,10 +2129,11 @@ pal.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target !== ta) return;
   palOpen(false); clearTimeout(palIdle);
+  palIdle = setTimeout(() => { if (ta.isConnected && document.activeElement === ta) palOpen(true, true); }, 20000);
   
 });
 setInterval(() => {
-  const show = prefs.helper && ta && ta.isConnected && ta.offsetParent && !ui.sheetOpen && $('#booth')?.hidden !== false;
+  const show = ta && ta.isConnected && ta.offsetParent && !ui.sheetOpen && $('#booth')?.hidden !== false;
   pal.style.display = show ? 'flex' : 'none';
 }, 400);
 
@@ -2369,50 +2369,6 @@ async function detectBpm(blob) {
     return Math.round(best);
   } finally { ctx.close(); }
 }
-
-/* ===== Настройки интерфейса и FL Studio ===== */
-const uiCss = document.createElement('style');
-document.head.append(uiCss);
-function applyPrefs() {
-  localStorage.setItem('a5-ui', JSON.stringify(prefs));
-  uiCss.textContent = `:root{--lime:${prefs.accent};--acid:${prefs.accent}}
-.ed-ta,.ed-mirror{font-size:${prefs.font}px!important}
-@media (min-width:1024px){.panels{grid-template-columns:${prefs.left}px minmax(0,1fr) ${prefs.side ? '340px' : ''}!important}${prefs.side ? '' : '.p-side{display:none!important}'}}`;
-}
-const setBtn = document.createElement('button');
-setBtn.type = 'button'; setBtn.textContent = '⚙'; setBtn.setAttribute('aria-label', 'Настройки');
-setBtn.style.cssText = 'position:fixed;left:10px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:30;width:40px;height:40px;border-radius:50%;border:1px solid #ffffff33;background:#17171f;color:#fff;font-size:20px';
-const setBox = document.createElement('div');
-setBox.style.cssText = 'position:fixed;left:10px;bottom:calc(144px + env(safe-area-inset-bottom,0px));z-index:31;width:min(290px,90vw);padding:14px;border-radius:16px;background:#14141a;border:1px solid #ffffff33;color:#fff;display:none;flex-direction:column;gap:10px';
-document.body.append(setBtn, setBox);
-function paintSettings() {
-  const t = curTrack();
-  setBox.innerHTML = `<b>Интерфейс</b>
-<label><input type="checkbox" data-p="helper" ${prefs.helper ? 'checked' : ''}> Череп-помощник</label>
-<label><input type="checkbox" data-p="side" ${prefs.side ? 'checked' : ''}> Панель банка справа (ПК)</label>
-<label>Цвет <input type="color" data-p="accent" value="${prefs.accent}"></label>
-<label>Размер текста <input type="range" min="14" max="24" data-p="font" value="${prefs.font}"></label>
-<label>Левая колонка (ПК) <input type="range" min="240" max="420" data-p="left" value="${prefs.left}"></label>
-<button type="button" class="chip" data-a="lab">🧠 Разбор и тренер</button>
-<b>FL Studio (Windows)</b>
-<input data-flp placeholder="Имя проекта, напр. maybach.flp" value="${esc(t?.flp || '')}" style="padding:8px;border-radius:8px;background:#07070a;color:#fff;border:1px solid #ffffff33">
-<button type="button" class="chip" data-a="fl">Открыть проект этого трека</button>`;
-}
-setBtn.onclick = () => { const open = setBox.style.display === 'none'; if (open) paintSettings(); setBox.style.display = open ? 'flex' : 'none'; };
-setBox.addEventListener('input', (e) => {
-  const k = e.target.dataset.p;
-  if (k) { prefs[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; applyPrefs(); }
-});
-setBox.addEventListener('change', (e) => {
-  const t = curTrack();
-  if ('flp' in e.target.dataset && t) { let v = e.target.value.trim(); if (v && !/\.flp$/i.test(v)) v += '.flp'; t.flp = v; e.target.value = v; save(true); }
-});
-setBox.addEventListener('click', (e) => {
-  const a = e.target.closest('[data-a]')?.dataset.a;
-  if (a === 'lab') { setBox.style.display = 'none'; labShow('a'); }
-  if (a === 'fl') { const f = curTrack()?.flp; if (f) location.href = 'a5fl:' + encodeURIComponent(f); else toast('Сначала впиши имя проекта', 'err'); }
-});
-applyPrefs();
 
 /* ===== Долгое нажатие на трек: перетащить или открыть меню ===== */
 let hold = null, blockClick = 0;

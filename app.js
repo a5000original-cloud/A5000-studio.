@@ -291,7 +291,7 @@ function renderReleases() {
         ${state.albums.map((a) => {
           const n = tracksOf(a.id).length;
           return `<button class="album-card card" data-album="${a.id}">${coverHTML(a)}
-            <div class="a-title">${esc(a.title)}</div>
+            <div class="a-title">${esc(a.title)}</div><div class="a-meta mono">${esc(a.type || 'Альбом')}</div>
             <div class="a-meta mono">${n} ${plural(n, ['трек', 'трека', 'треков'])}${a.releaseDate ? ' · ' + new Date(a.releaseDate + 'T00:00:00').toLocaleDateString('ru-RU') : ''}</div></button>`;
         }).join('')}
         <button class="album-new" id="newAlbum"><span class="plus">+</span>Новый релиз</button>
@@ -308,7 +308,7 @@ function renderReleases() {
     <div class="album-hero glass rim">
       ${coverHTML(album)}
       <div class="info">
-        <div class="kicker">Альбом · Null Null Null Music</div>
+        <div class="kicker">${esc(album.type || 'Альбом')} · Null Null Null Music</div>
         <h2>${esc(album.title)}</h2>
         <div class="countdown">${releaseInfo(album)}</div>
         <div class="acts">
@@ -326,7 +326,7 @@ function renderReleases() {
         <button class="track-row card ${t.id === cur ? 'current' : ''}" data-track="${t.id}">
           <span class="num">${String(all.indexOf(t) + 1).padStart(2, '0')}</span>
           <span class="t-main">
-            <span class="t-title" style="display:block">${esc(t.title || 'Без названия')}</span>
+            <span class="t-title" style="display:block">${esc(t.title || 'Без названия')}${t.feat ? `<small style="opacity:.65"> feat. ${esc(t.feat)}</small>` : ''}</span>
             <span class="t-sub"><span class="mono">${t.bpm ? t.bpm + ' BPM' : '— BPM'}</span><span class="mono">${t.key || '—'}</span>${t.beatId ? `<span class="has-beat">${ICON.beat}</span>` : ''}${t.memos.length ? `<span class="mono">● ${t.memos.length}</span>` : ''}</span>
           </span>
           <span class="status st-${t.status}">${statusLabel(t.status)}</span>
@@ -344,6 +344,7 @@ function albumModal(album) {
   let cover = album ? album.cover : null;
   openModal(`
     <h3>${isNew ? 'Новый релиз' : 'Релиз'}</h3>
+    <div class="form-row"><label>Тип релиза</label><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">${[['Сингл','🔥','1–3 трека'],['EP','⚡','4–6 треков'],['Альбом','💿','от 7 треков'],['Микстейп','📼','свободный формат']].map(([v, i, d]) => `<button type="button" class="btn" data-type="${v}" style="flex-direction:column;height:auto;padding:12px;${(album?.type || 'Альбом') === v ? 'outline:2px solid var(--acid)' : ''}"><span style="font-size:24px">${i}</span><b>${v}</b><small style="opacity:.6">${d}</small></button>`).join('')}</div></div>
     <div class="form-row"><label for="alTitle">Название</label><input id="alTitle" value="${album ? esc(album.title) : ''}" placeholder="Например, BAG" autofocus></div>
     <div class="form-row"><label for="alDate">Дата релиза</label><input id="alDate" type="date" value="${album && album.releaseDate ? album.releaseDate : ''}"></div>
     <div class="form-row"><label>Обложка</label>
@@ -356,6 +357,8 @@ function albumModal(album) {
       ${!isNew ? '<button class="btn danger grow" id="alDel">Удалить</button>' : ''}
       <button class="btn" data-x>Отмена</button><button class="btn primary" id="alSave">${isNew ? 'Создать' : 'Сохранить'}</button>
     </div>`, (m) => {
+    let type = album?.type || 'Альбом';
+    $$('[data-type]', m).forEach((b) => b.onclick = () => { type = b.dataset.type; $$('[data-type]', m).forEach((x) => x.style.outline = x === b ? '2px solid var(--acid)' : ''); });
     const prev = () => { $('#alCoverPrev', m).innerHTML = coverHTML({ title: $('#alTitle', m).value || '?', cover }); };
     $('#alTitle', m).oninput = prev;
     $('#alCover', m).onchange = async (e) => {
@@ -368,10 +371,10 @@ function albumModal(album) {
       const title = $('#alTitle', m).value.trim() || 'Без названия';
       const releaseDate = $('#alDate', m).value || '';
       if (isNew) {
-        const a = { id: uid('al'), title, releaseDate, cover, createdAt: Date.now() };
+        const a = { id: uid('al'), title, type, releaseDate, cover, createdAt: Date.now() };
         state.albums.push(a);
         ui.openAlbumId = a.id;
-      } else Object.assign(album, { title, releaseDate, cover });
+      } else Object.assign(album, { title, type, releaseDate, cover });
       save(); closeModal(); renderReleases(); renderEditor(); updatePlayerMeta();
       toast(isNew ? 'Релиз создан' : 'Сохранено', 'ok');
     };
@@ -389,12 +392,21 @@ function albumModal(album) {
 }
 
 function newTrack(albumId) {
-  const t = { id: uid('tr'), albumId, title: '', status: 'idea', bpm: null, key: '', lyrics: '[Куплет 1]\n', updatedAt: Date.now(), beatId: null, beatName: '', peaks: null, duration: 0, loop: { a: null, b: null, on: false }, memos: [] };
+  openModal(`<h3>Новый трек</h3>
+    <div class="form-row"><label for="ntTitle">Название</label><input id="ntTitle" placeholder="Название трека"></div>
+    <div class="form-row"><label for="ntFeat">Фит (если есть)</label><input id="ntFeat" placeholder="Имена через запятую"></div>
+    <div class="modal-acts"><button class="btn" data-x>Отмена</button><button class="btn primary" id="ntOk">Создать</button></div>`, (m) => {
+    m.querySelector('[data-x]').onclick = closeModal;
+    $('#ntOk', m).onclick = () => { const title = $('#ntTitle', m).value.trim(), feat = $('#ntFeat', m).value.trim(); closeModal(); createTrack(albumId, title, feat); };
+  });
+}
+function createTrack(albumId, title, feat) {
+  const t = { id: uid('tr'), albumId, title, feat, status: 'idea', bpm: null, key: '', lyrics: '[Куплет 1]\n', updatedAt: Date.now(), beatId: null, beatName: '', peaks: null, duration: 0, loop: { a: null, b: null, on: false }, memos: [] };
   state.tracks.push(t);
   save();
   selectTrack(t.id);
   if (!isDesktop()) setTab('editor');
-  setTimeout(() => { const i = $('.ed-title'); i && i.focus(); }, 80);
+  renderReleases();
 }
 
 async function purgeTrackMedia(t) {
@@ -1645,20 +1657,31 @@ async function pushAll() {
   S.saveState(state);
 }
 
+let fetching = false;
+async function fetchAudio(ids) {
+  if (fetching) return;
+  fetching = true;
+  const todo = [];
+  for (const id of ids) if (!(await S.getMedia(id))) todo.push(id);
+  const current = curTrack()?.beatId;
+  todo.sort((a, b) => (b === current) - (a === current));
+  let done = 0;
+  const worker = async () => {
+    for (let id; (id = todo.shift());) {
+      try { const b = await SB.downloadMedia(id); if (b) { await S.putMedia(id, { blob: b, name: id, type: b.type }); done++; if (id === curTrack()?.beatId) await loadBeat(); } }
+      catch (e) { console.warn('audio', e); }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  fetching = false;
+  if (done) toast(`Аудио скачано: ${done}`, 'ok');
+}
 async function applyRemote() {
   setCloud('syncing', 'Скачиваю из облака…');
   const row = await SB.pullSnapshot();
   if (!row) return false;
   const st = normalize(row.data);
   const ids = [...mediaIdsOf(st)];
-  let i = 0;
-  for (const id of OWN ? [] : ids) { // own cloud: audio is fetched lazily when needed
-    i++;
-    if (await S.getMedia(id)) continue;
-    setCloud('syncing', `Скачиваю аудио ${i}/${ids.length}…`);
-    const b = await SB.downloadMedia(id);
-    if (b) await S.putMedia(id, { blob: b, name: id, type: b.type });
-  }
   for (const k of LOCAL_KEYS) if (state.settings[k] !== undefined) st.settings[k] = state.settings[k];
   if (!st.tracks.some((t) => t.id === st.settings.currentTrackId)) st.settings.currentTrackId = st.tracks[0] ? st.tracks[0].id : null;
   const tr = st.tracks.find((t) => t.id === st.settings.currentTrackId);
@@ -1675,6 +1698,7 @@ async function applyRemote() {
   const after = curTrack();
   if (!after || after.beatId !== beatBefore) await loadBeat();
   renderAll();
+  if (!OWN) fetchAudio(ids);
   if (selBefore && ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(selBefore.s, selBefore.e); }
   return true;
 }
@@ -2057,6 +2081,7 @@ function skull(k, size) {
 <path fill="#f7ecd8" d="M37 88l3 8 3-6 2 4 3-4 2 4 2-4 3 4 2-4 3 6 3-8-6 2H43zM40 98l3-6 2 6 5-4 5 4 2-6 3 6-10 3z"/>
 <path stroke="#3a1118" stroke-width="1.1" fill="none" d="M57 43l-4 8 6 4-5 8M59 55l6 1M34 48l5 5-2 4"/></svg>`;
 }
+const prefs = { helper: false, side: false, accent: '#b6ff3c', font: 17, left: 320, ...JSON.parse(localStorage.getItem('a5-ui') || '{}') };
 const pal = document.createElement('div');
 pal.style.cssText = 'position:fixed;right:0;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:20;display:none;flex-direction:column;align-items:flex-end;gap:8px';
 pal.innerHTML = `<div data-box hidden style="width:min(270px,78vw);max-height:42vh;overflow:auto;margin-right:8px;padding:10px;border-radius:18px;background:#14141a;border:1px solid #b6ff3c55;color:#fff;font-size:14px"></div>
@@ -2105,10 +2130,10 @@ pal.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target !== ta) return;
   palOpen(false); clearTimeout(palIdle);
-  palIdle = setTimeout(() => { if (ta.isConnected && document.activeElement === ta) palOpen(true, true); }, 20000);
+  
 });
 setInterval(() => {
-  const show = ta && ta.isConnected && ta.offsetParent && !ui.sheetOpen && $('#booth')?.hidden !== false;
+  const show = prefs.helper && ta && ta.isConnected && ta.offsetParent && !ui.sheetOpen && $('#booth')?.hidden !== false;
   pal.style.display = show ? 'flex' : 'none';
 }, 400);
 
@@ -2338,9 +2363,117 @@ async function detectBpm(blob) {
     let best = 0, score = 0;
     for (let bpm = 70; bpm <= 180; bpm += 0.5) {
       const lag = fps * 60 / bpm, w = Math.exp(-0.5 * (Math.log2(bpm / 135) / 0.6) ** 2);
-      const v = (at(lag) + 0.5 * at(lag * 2) + 0.5 * at(lag * 4)) * w;
+      const v = (0.5 * at(lag) + 0.7 * at(lag * 2) + at(lag * 4) + at(lag * 8)) * w;
       if (v > score) { score = v; best = bpm; }
     }
     return Math.round(best);
   } finally { ctx.close(); }
 }
+
+/* ===== Настройки интерфейса и FL Studio ===== */
+const uiCss = document.createElement('style');
+document.head.append(uiCss);
+function applyPrefs() {
+  localStorage.setItem('a5-ui', JSON.stringify(prefs));
+  uiCss.textContent = `:root{--lime:${prefs.accent};--acid:${prefs.accent}}
+.ed-ta,.ed-mirror{font-size:${prefs.font}px!important}
+@media (min-width:1024px){.panels{grid-template-columns:${prefs.left}px minmax(0,1fr) ${prefs.side ? '340px' : ''}!important}${prefs.side ? '' : '.p-side{display:none!important}'}}`;
+}
+const setBtn = document.createElement('button');
+setBtn.type = 'button'; setBtn.textContent = '⚙'; setBtn.setAttribute('aria-label', 'Настройки');
+setBtn.style.cssText = 'position:fixed;left:10px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:30;width:40px;height:40px;border-radius:50%;border:1px solid #ffffff33;background:#17171f;color:#fff;font-size:20px';
+const setBox = document.createElement('div');
+setBox.style.cssText = 'position:fixed;left:10px;bottom:calc(144px + env(safe-area-inset-bottom,0px));z-index:31;width:min(290px,90vw);padding:14px;border-radius:16px;background:#14141a;border:1px solid #ffffff33;color:#fff;display:none;flex-direction:column;gap:10px';
+document.body.append(setBtn, setBox);
+function paintSettings() {
+  const t = curTrack();
+  setBox.innerHTML = `<b>Интерфейс</b>
+<label><input type="checkbox" data-p="helper" ${prefs.helper ? 'checked' : ''}> Череп-помощник</label>
+<label><input type="checkbox" data-p="side" ${prefs.side ? 'checked' : ''}> Панель банка справа (ПК)</label>
+<label>Цвет <input type="color" data-p="accent" value="${prefs.accent}"></label>
+<label>Размер текста <input type="range" min="14" max="24" data-p="font" value="${prefs.font}"></label>
+<label>Левая колонка (ПК) <input type="range" min="240" max="420" data-p="left" value="${prefs.left}"></label>
+<button type="button" class="chip" data-a="lab">🧠 Разбор и тренер</button>
+<b>FL Studio (Windows)</b>
+<input data-flp placeholder="Имя проекта, напр. maybach.flp" value="${esc(t?.flp || '')}" style="padding:8px;border-radius:8px;background:#07070a;color:#fff;border:1px solid #ffffff33">
+<button type="button" class="chip" data-a="fl">Открыть проект этого трека</button>`;
+}
+setBtn.onclick = () => { const open = setBox.style.display === 'none'; if (open) paintSettings(); setBox.style.display = open ? 'flex' : 'none'; };
+setBox.addEventListener('input', (e) => {
+  const k = e.target.dataset.p;
+  if (k) { prefs[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; applyPrefs(); }
+});
+setBox.addEventListener('change', (e) => {
+  const t = curTrack();
+  if ('flp' in e.target.dataset && t) { let v = e.target.value.trim(); if (v && !/\.flp$/i.test(v)) v += '.flp'; t.flp = v; e.target.value = v; save(true); }
+});
+setBox.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-a]')?.dataset.a;
+  if (a === 'lab') { setBox.style.display = 'none'; labShow('a'); }
+  if (a === 'fl') { const f = curTrack()?.flp; if (f) location.href = 'a5fl:' + encodeURIComponent(f); else toast('Сначала впиши имя проекта', 'err'); }
+});
+applyPrefs();
+
+/* ===== Долгое нажатие на трек: перетащить или открыть меню ===== */
+let hold = null, blockClick = 0;
+function moveTrack(id, targetId, after) {
+  const from = state.tracks.findIndex((t) => t.id === id);
+  if (from < 0 || id === targetId) return;
+  const [t] = state.tracks.splice(from, 1);
+  const to = state.tracks.findIndex((x) => x.id === targetId);
+  state.tracks.splice(to + (after ? 1 : 0), 0, t);
+}
+function trackMenu(id) {
+  const t = state.tracks.find((x) => x.id === id); if (!t) return;
+  openModal(`<h3>${esc(t.title || 'Без названия')}</h3>
+    <div class="form-row"><label for="tmFeat">Фит</label><input id="tmFeat" value="${esc(t.feat || '')}" placeholder="Имена через запятую"></div>
+    <div class="form-row"><label for="tmAl">Релиз</label><select id="tmAl">${state.albums.map((a) => `<option value="${a.id}" ${a.id === t.albumId ? 'selected' : ''}>${esc(a.title)} · ${esc(a.type || 'Альбом')}</option>`).join('')}</select></div>
+    <div class="modal-acts"><button class="btn" data-move="-1">↑ Выше</button><button class="btn" data-move="1">↓ Ниже</button></div>
+    <div class="modal-acts"><button class="btn" data-x>Отмена</button><button class="btn primary" id="tmOk">Сохранить</button></div>`, (m) => {
+    m.querySelector('[data-x]').onclick = closeModal;
+    const done = (msg) => { t.updatedAt = Date.now(); save(true); closeModal(); renderAll(); toast(msg, 'ok'); };
+    $$('[data-move]', m).forEach((b) => b.onclick = () => {
+      const d = Number(b.dataset.move), list = tracksOf(t.albumId), next = list[list.indexOf(t) + d];
+      if (next) { moveTrack(t.id, next.id, d > 0); done('Порядок изменён'); }
+    });
+    $('#tmOk', m).onclick = () => {
+      t.feat = $('#tmFeat', m).value.trim();
+      const al = $('#tmAl', m).value, moved = al !== t.albumId;
+      if (moved) { t.albumId = al; state.tracks.splice(state.tracks.indexOf(t), 1); state.tracks.push(t); if (t.id === state.settings.currentTrackId) state.settings.currentAlbumId = al; }
+      done(moved ? 'Трек перенесён' : 'Сохранено');
+    };
+  });
+}
+function holdEnd(cancel) {
+  if (!hold) return;
+  const h = hold; hold = null; clearTimeout(h.timer);
+  if (!h.on) return;
+  blockClick = Date.now() + 400;
+  h.row.style.cssText = '';
+  if (cancel) renderReleases();
+  else if (h.moved) { if (h.target) { moveTrack(h.id, h.target, h.after); save(true); } renderAll(); }
+  else trackMenu(h.id);
+}
+document.addEventListener('pointerdown', (e) => {
+  const row = e.target.closest('.track-row[data-track]'); if (!row || e.button > 0) return;
+  holdEnd(true);
+  hold = { row, id: row.dataset.track, x: e.clientX, y: e.clientY };
+  hold.timer = setTimeout(() => { hold.on = true; row.style.cssText = 'outline:2px solid var(--acid);transform:scale(1.03);opacity:.85;user-select:none'; navigator.vibrate?.(30); }, 450);
+});
+document.addEventListener('pointermove', (e) => {
+  if (!hold) return;
+  if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) < 10) return;
+  if (!hold.on) return holdEnd(true);
+  hold.moved = true;
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.track-row[data-track]');
+  if (over && over !== hold.row) {
+    const r = over.getBoundingClientRect(); hold.after = e.clientY > r.top + r.height / 2; hold.target = over.dataset.track;
+    over.parentElement.insertBefore(hold.row, hold.after ? over.nextSibling : over);
+  }
+});
+document.addEventListener('pointerup', () => holdEnd(false));
+document.addEventListener('pointercancel', () => holdEnd(true));
+document.addEventListener('touchmove', (e) => { if (hold?.on) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('.track-row')) e.preventDefault(); });
+document.addEventListener('click', (e) => { if (Date.now() < blockClick && e.target.closest('.track-row')) { e.stopPropagation(); e.preventDefault(); } }, true);
+document.head.insertAdjacentHTML('beforeend', '<style>.track-row{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}</style>');
